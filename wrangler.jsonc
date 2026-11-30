@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "artemis-dispatch-planner",
+  "compatibility_date": "2026-11-17",
+  "account_id": "671415c7ecfa0bd6ad7e3ae53b1fab88",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "dispatch.artemislab.co.uk", "custom_domain": true }],
+  "assets": { "directory": "./web" }
+}

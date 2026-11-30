@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#172842">
+  <title>Dispatch Planner</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap bar">
+      <a href="https://portfolio.artemislab.co.uk/#projects">← All projects</a>
+      <span>Morning round</span>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="intro">
+      <h1>Dispatch Planner</h1>
+      <p>Fit eight sample deliveries into two vans’ shifts. Change the fleet limits to see which jobs still fit.</p>
+    </div>
+    <div class="board">
+      <form id="fleet" aria-labelledby="fleet-title">
+        <h2 id="fleet-title">Fleet limits</h2>
+        <p>Each trip returns to the depot. Capacity is per trip.</p>
+        <div id="fleet-fields"></div>
+        <div class="actions">
+          <button type="submit">Build schedule</button>
+          <button id="reset-limits" class="secondary" type="button">Reset</button>
+        </div>
+        <p id="draft" class="draft" role="status"></p>
+      </form>
+      <div>
+        <section aria-labelledby="schedule-title">
+          <div class="section-title">
+            <h2 id="schedule-title">Vehicle schedule</h2>
+            <p id="summary" role="status"></p>
+          </div>
+          <div id="schedule"></div>
+        </section>
+        <section id="unassigned" aria-labelledby="unassigned-title">
+          <div class="section-title">
+            <h2 id="unassigned-title">Unscheduled orders</h2>
+          </div>
+          <ul id="unassigned-list"></ul>
+        </section>
+      </div>
+    </div>
+  </main>
+  <footer class="wrap"><a href="https://github.com/s7a7ic-37/dispatch-planner">Project source ↗</a></footer>
+</body>
+</html>
