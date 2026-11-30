@@ -2,6 +2,12 @@ import { fleet } from "./scenario.js";
 
 export const fleetRules = { minCapacity: 1, maxCapacity: 60, lastShiftEnd: 16 * 60, shiftStep: 5 };
 
+export function validFleetLimits({ capacity, shiftStart, shiftEnd }) {
+  return Number.isInteger(capacity) && capacity >= fleetRules.minCapacity && capacity <= fleetRules.maxCapacity &&
+    Number.isInteger(shiftEnd) && shiftEnd >= shiftStart && shiftEnd <= fleetRules.lastShiftEnd &&
+    (shiftEnd - shiftStart) % fleetRules.shiftStep === 0;
+}
+
 export function readPlanLink(search) {
   const params = new URLSearchParams(search).getAll("plan");
   if (!params.length) return { limits: fleet, invalid: false };
@@ -13,9 +19,7 @@ export function readPlanLink(search) {
     capacity: values[index * 2],
     shiftEnd: values[index * 2 + 1],
   }));
-  const invalid = limits.some(({ capacity, shiftStart, shiftEnd }) =>
-    capacity < fleetRules.minCapacity || capacity > fleetRules.maxCapacity ||
-    shiftEnd < shiftStart || shiftEnd > fleetRules.lastShiftEnd || (shiftEnd - shiftStart) % fleetRules.shiftStep !== 0);
+  const invalid = !limits.every(validFleetLimits);
   return { limits: invalid ? fleet : limits, invalid };
 }
 

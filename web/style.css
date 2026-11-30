@@ -39,6 +39,8 @@ button { border-color: #172842; background: #172842; color: #fff; border-radius:
 button.secondary { background: var(--paper); color: #172842; }
 .draft { min-height: 1.35em; }
 #plan-link { width: 100%; margin-top: 8px; }
+.scenario-files { display: grid; justify-items: start; gap: 6px; margin-top: 16px; }
+#scenario-file { width: 100%; }
 :focus-visible { outline: 3px solid #9a370a; outline-offset: 3px; }
 .bar a:focus-visible { outline-color: #ffcb78; }
 .section-title { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 10px; }
@@ -51,7 +53,7 @@ button.secondary { background: var(--paper); color: #172842; }
 .trips li { display: grid; grid-template-columns: minmax(96px, auto) minmax(0, 1fr); gap: 4px 12px; align-items: baseline; padding: 9px 13px; }
 .trips li + li { border-top: 1px solid var(--line); }
 .time { font: 650 .92rem/1.5 ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; }
-.trips h4, #unassigned-list h3 { font-size: .97rem; }
+.trips h4, #unassigned-list h3 { font-size: .97rem; overflow-wrap: anywhere; }
 .empty { padding: 12px; color: var(--muted); }
 #unassigned { margin-top: 24px; }
 #unassigned-list { border: 1px solid #d9b98d; border-left: 4px solid #a45620; background: #fff6e8; }

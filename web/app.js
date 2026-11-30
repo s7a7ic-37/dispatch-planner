@@ -1,14 +1,22 @@
 import { planDispatch } from "./planner.js";
 import { fleet, orders } from "./scenario.js";
 import { fleetRules, planParameter, readPlanLink } from "./plan-link.js";
+import { maxScenarioBytes, readScenarioFile, scenarioJson } from "./scenario-file.js";
 
 const form = document.querySelector("#fleet");
+const fleetFields = document.querySelector("#fleet-fields");
 const summary = document.querySelector("#summary");
 const schedule = document.querySelector("#schedule");
 const unassigned = document.querySelector("#unassigned");
 const draft = document.querySelector("#draft");
 const shareStatus = document.querySelector("#share-status");
 const planLink = document.querySelector("#plan-link");
+const copyPlan = document.querySelector("#copy-plan");
+const scenarioFile = document.querySelector("#scenario-file");
+const fileStatus = document.querySelector("#file-status");
+let activeOrders = orders;
+let applied;
+let readVersion = 0;
 
 function clock(minutes) {
   return [Math.floor(minutes / 60), minutes % 60].map(value => String(value).padStart(2, "0")).join(":");
@@ -23,7 +31,11 @@ function windowText(order) {
   return `${clock(order.windowStart)}–${clock(order.windowEnd)} delivery window`;
 }
 
-document.querySelector("#fleet-fields").innerHTML = fleet.map(vehicle => `
+function escapeText(text) {
+  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
+fleetFields.innerHTML = fleet.map(vehicle => `
   <fieldset>
     <legend>${vehicle.name}</legend>
     <p>Shift starts at ${clock(vehicle.shiftStart)}</p>
@@ -35,21 +47,30 @@ document.querySelector("#fleet-fields").innerHTML = fleet.map(vehicle => `
     </div>
   </fieldset>`).join("");
 
+function showLimits(limits) {
+  for (const vehicle of limits) {
+    form.elements.namedItem(`${vehicle.id}-capacity`).value = vehicle.capacity;
+    form.elements.namedItem(`${vehicle.id}-end`).value = clock(vehicle.shiftEnd);
+  }
+}
+
 function rebuild() {
   const limits = fleet.map(vehicle => ({
     ...vehicle,
     capacity: form.elements.namedItem(`${vehicle.id}-capacity`).valueAsNumber,
     shiftEnd: minutesFromClock(form.elements.namedItem(`${vehicle.id}-end`).value),
   }));
-  const result = planDispatch(orders, limits);
-  const planned = orders.length - result.unassigned.length;
-  summary.textContent = `${planned} of ${orders.length} scheduled`;
+  const result = planDispatch(activeOrders, limits);
+  applied = { limits, orders: activeOrders };
+  const planned = activeOrders.length - result.unassigned.length;
+  summary.textContent = `${planned} of ${activeOrders.length} scheduled`;
   draft.textContent = "";
   shareStatus.textContent = "";
   planLink.hidden = true;
+  copyPlan.hidden = activeOrders !== orders;
 
   const url = new URL(location.href);
-  const plan = planParameter(limits);
+  const plan = activeOrders === orders ? planParameter(limits) : "";
   const existing = url.searchParams.getAll("plan");
   if (plan && (existing.length !== 1 || existing[0] !== plan)) url.searchParams.set("plan", plan);
   if (!plan && existing.length) url.searchParams.delete("plan");
@@ -65,7 +86,7 @@ function rebuild() {
         <li data-order="${order.id}">
           <div class="time">${clock(start)}–${clock(end)}</div>
           <div>
-            <h4>${order.name}</h4>
+            <h4>${escapeText(order.name)}</h4>
             <p>${order.parcels} parcels · ${windowText(order)}</p>
           </div>
         </li>`).join("")}</ol>` : '<p class="empty">No trips scheduled for this van.</p>'}
@@ -75,7 +96,7 @@ function rebuild() {
   document.querySelector("#unassigned-list").innerHTML = result.unassigned.map(({ order, reason }) => `
     <li data-order="${order.id}">
       <div>
-        <h3>${order.name}</h3>
+        <h3>${escapeText(order.name)}</h3>
         <p>${order.parcels} parcels · ${windowText(order)}</p>
       </div>
       <p>${reason}</p>
@@ -84,29 +105,36 @@ function rebuild() {
 
 form.addEventListener("submit", event => {
   event.preventDefault();
+  readVersion++;
   rebuild();
 });
-form.addEventListener("input", () => {
+fleetFields.addEventListener("input", () => {
+  readVersion++;
   draft.textContent = "Build the schedule to apply your changes.";
 });
 document.querySelector("#reset-limits").addEventListener("click", () => {
+  readVersion++;
+  activeOrders = orders;
   form.reset();
+  fileStatus.textContent = "";
   rebuild();
 });
 
-document.querySelector("#copy-plan").addEventListener("click", async () => {
+copyPlan.addEventListener("click", async () => {
+  if (activeOrders !== orders) return;
+  const building = applied;
   const current = location.href;
   const share = new URL(location.origin + location.pathname);
-  const plan = planParameter(readPlanLink(location.search).limits);
+  const plan = planParameter(building.limits);
   if (plan) share.searchParams.set("plan", plan);
   try {
     await navigator.clipboard.writeText(share.href);
-    if (current === location.href) {
+    if (building === applied && current === location.href) {
       planLink.hidden = true;
       shareStatus.textContent = "Plan link copied.";
     }
   } catch {
-    if (current !== location.href) return;
+    if (building !== applied || current !== location.href) return;
     planLink.value = share.href;
     planLink.hidden = false;
     planLink.focus();
@@ -115,10 +143,38 @@ document.querySelector("#copy-plan").addEventListener("click", async () => {
   }
 });
 
+scenarioFile.addEventListener("change", async () => {
+  const version = ++readVersion;
+  const file = scenarioFile.files[0];
+  scenarioFile.value = "";
+  if (!file) return;
+  try {
+    if (file.size > maxScenarioBytes) throw new Error("Choose a scenario file of 16 KB or less.");
+    const bytes = await file.arrayBuffer().catch(() => { throw new Error("Could not read this scenario file."); });
+    if (version !== readVersion) return;
+    const scenario = readScenarioFile(bytes);
+    activeOrders = scenario.orders;
+    showLimits(scenario.limits);
+    rebuild();
+    fileStatus.textContent = "Scenario opened.";
+  } catch (error) {
+    if (version === readVersion) fileStatus.textContent = error.message;
+  }
+});
+
+document.querySelector("#download-scenario").addEventListener("click", () => {
+  const file = new Blob([scenarioJson(applied.limits, applied.orders)], { type: "application/json" });
+  const link = document.createElement("a");
+  const url = URL.createObjectURL(file);
+  link.href = url;
+  link.download = "dispatch-scenario.json";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
 const initial = readPlanLink(location.search);
-for (const vehicle of initial.limits) {
-  form.elements.namedItem(`${vehicle.id}-capacity`).value = vehicle.capacity;
-  form.elements.namedItem(`${vehicle.id}-end`).value = clock(vehicle.shiftEnd);
-}
+showLimits(initial.limits);
 rebuild();
 if (initial.invalid) shareStatus.textContent = "This plan link is invalid. Showing the default fleet limits.";

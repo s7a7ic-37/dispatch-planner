@@ -19,7 +19,7 @@
   <main class="wrap">
     <div class="intro">
       <h1>Dispatch Planner</h1>
-      <p>Fit eight sample deliveries into two vans’ shifts. Change the fleet limits to see which jobs still fit.</p>
+      <p>Schedule the sample deliveries or open a scenario file. Change fleet limits to see which jobs still fit.</p>
     </div>
     <div class="board">
       <form id="fleet" aria-labelledby="fleet-title">
@@ -34,6 +34,12 @@
         <p id="draft" class="draft" role="status"></p>
         <input id="plan-link" aria-label="Plan link" type="text" readonly hidden>
         <p id="share-status" role="status"></p>
+        <div class="scenario-files">
+          <label for="scenario-file">Open scenario file</label>
+          <input id="scenario-file" type="file" accept=".json,application/json">
+          <button class="secondary" id="download-scenario" type="button">Download scenario</button>
+        </div>
+        <p id="file-status" role="status"></p>
       </form>
       <div>
         <section aria-labelledby="schedule-title">
