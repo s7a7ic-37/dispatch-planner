@@ -38,6 +38,7 @@ input[type=number] { width: 100%; }
 button { border-color: #172842; background: #172842; color: #fff; border-radius: 4px; padding-inline: 13px; font-weight: 650; cursor: pointer; }
 button.secondary { background: var(--paper); color: #172842; }
 .draft { min-height: 1.35em; }
+#plan-link { width: 100%; margin-top: 8px; }
 :focus-visible { outline: 3px solid #9a370a; outline-offset: 3px; }
 .bar a:focus-visible { outline-color: #ffcb78; }
 .section-title { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 10px; }

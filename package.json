@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --local --ip 127.0.0.1 --port 4237",
-    "test": "node --test tests/planner.test.js",
+    "test": "node --test tests/planner.test.js tests/plan-link.test.js",
     "test:browser": "playwright test"
   },
   "devDependencies": {

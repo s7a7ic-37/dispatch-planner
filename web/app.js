@@ -1,11 +1,14 @@
 import { planDispatch } from "./planner.js";
 import { fleet, orders } from "./scenario.js";
+import { fleetRules, planParameter, readPlanLink } from "./plan-link.js";
 
 const form = document.querySelector("#fleet");
 const summary = document.querySelector("#summary");
 const schedule = document.querySelector("#schedule");
 const unassigned = document.querySelector("#unassigned");
 const draft = document.querySelector("#draft");
+const shareStatus = document.querySelector("#share-status");
+const planLink = document.querySelector("#plan-link");
 
 function clock(minutes) {
   return [Math.floor(minutes / 60), minutes % 60].map(value => String(value).padStart(2, "0")).join(":");
@@ -26,9 +29,9 @@ document.querySelector("#fleet-fields").innerHTML = fleet.map(vehicle => `
     <p>Shift starts at ${clock(vehicle.shiftStart)}</p>
     <div class="fields">
       <label for="${vehicle.id}-capacity">Capacity <span>(parcels)</span></label>
-      <input id="${vehicle.id}-capacity" name="${vehicle.id}-capacity" type="number" required min="1" max="60" value="${vehicle.capacity}">
+      <input id="${vehicle.id}-capacity" name="${vehicle.id}-capacity" type="number" required min="${fleetRules.minCapacity}" max="${fleetRules.maxCapacity}" value="${vehicle.capacity}">
       <label for="${vehicle.id}-end">Shift ends</label>
-      <input id="${vehicle.id}-end" name="${vehicle.id}-end" type="time" required min="${clock(vehicle.shiftStart)}" max="16:00" step="300" value="${clock(vehicle.shiftEnd)}">
+      <input id="${vehicle.id}-end" name="${vehicle.id}-end" type="time" required min="${clock(vehicle.shiftStart)}" max="${clock(fleetRules.lastShiftEnd)}" step="${fleetRules.shiftStep * 60}" value="${clock(vehicle.shiftEnd)}">
     </div>
   </fieldset>`).join("");
 
@@ -42,6 +45,15 @@ function rebuild() {
   const planned = orders.length - result.unassigned.length;
   summary.textContent = `${planned} of ${orders.length} scheduled`;
   draft.textContent = "";
+  shareStatus.textContent = "";
+  planLink.hidden = true;
+
+  const url = new URL(location.href);
+  const plan = planParameter(limits);
+  const existing = url.searchParams.getAll("plan");
+  if (plan && (existing.length !== 1 || existing[0] !== plan)) url.searchParams.set("plan", plan);
+  if (!plan && existing.length) url.searchParams.delete("plan");
+  if (url.href !== location.href) history.replaceState(history.state, "", url);
 
   schedule.innerHTML = result.plans.map(({ vehicle, trips }) => `
     <article class="van">
@@ -82,4 +94,31 @@ document.querySelector("#reset-limits").addEventListener("click", () => {
   rebuild();
 });
 
+document.querySelector("#copy-plan").addEventListener("click", async () => {
+  const current = location.href;
+  const share = new URL(location.origin + location.pathname);
+  const plan = planParameter(readPlanLink(location.search).limits);
+  if (plan) share.searchParams.set("plan", plan);
+  try {
+    await navigator.clipboard.writeText(share.href);
+    if (current === location.href) {
+      planLink.hidden = true;
+      shareStatus.textContent = "Plan link copied.";
+    }
+  } catch {
+    if (current !== location.href) return;
+    planLink.value = share.href;
+    planLink.hidden = false;
+    planLink.focus();
+    planLink.select();
+    shareStatus.textContent = "Copy the selected plan link.";
+  }
+});
+
+const initial = readPlanLink(location.search);
+for (const vehicle of initial.limits) {
+  form.elements.namedItem(`${vehicle.id}-capacity`).value = vehicle.capacity;
+  form.elements.namedItem(`${vehicle.id}-end`).value = clock(vehicle.shiftEnd);
+}
 rebuild();
+if (initial.invalid) shareStatus.textContent = "This plan link is invalid. Showing the default fleet limits.";

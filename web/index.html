@@ -29,8 +29,11 @@
         <div class="actions">
           <button type="submit">Build schedule</button>
           <button id="reset-limits" class="secondary" type="button">Reset</button>
+          <button id="copy-plan" class="secondary" type="button">Copy plan link</button>
         </div>
         <p id="draft" class="draft" role="status"></p>
+        <input id="plan-link" aria-label="Plan link" type="text" readonly hidden>
+        <p id="share-status" role="status"></p>
       </form>
       <div>
         <section aria-labelledby="schedule-title">
