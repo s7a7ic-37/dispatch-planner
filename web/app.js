@@ -54,12 +54,21 @@ function showLimits(limits) {
   }
 }
 
-function rebuild() {
-  const limits = fleet.map(vehicle => ({
+function readLimits() {
+  return fleet.map(vehicle => ({
     ...vehicle,
     capacity: form.elements.namedItem(`${vehicle.id}-capacity`).valueAsNumber,
     shiftEnd: minutesFromClock(form.elements.namedItem(`${vehicle.id}-end`).value),
   }));
+}
+
+function hasUnbuiltLimits() {
+  return readLimits().some(({ capacity, shiftEnd }, index) =>
+    capacity !== applied.limits[index].capacity || shiftEnd !== applied.limits[index].shiftEnd);
+}
+
+function rebuild() {
+  const limits = readLimits();
   const result = planDispatch(activeOrders, limits);
   applied = { limits, orders: activeOrders };
   const planned = activeOrders.length - result.unassigned.length;
@@ -110,7 +119,7 @@ form.addEventListener("submit", event => {
 });
 fleetFields.addEventListener("input", () => {
   readVersion++;
-  draft.textContent = "Build the schedule to apply your changes.";
+  draft.textContent = hasUnbuiltLimits() ? "Build the schedule to apply your changes. Downloads use the last built scenario." : "";
 });
 document.querySelector("#reset-limits").addEventListener("click", () => {
   readVersion++;
@@ -153,6 +162,10 @@ scenarioFile.addEventListener("change", async () => {
     const bytes = await file.arrayBuffer().catch(() => { throw new Error("Could not read this scenario file."); });
     if (version !== readVersion) return;
     const scenario = readScenarioFile(bytes);
+    if (hasUnbuiltLimits() && !window.confirm("Open this file and replace your unbuilt fleet changes?")) {
+      fileStatus.textContent = "Kept the current scenario.";
+      return;
+    }
     activeOrders = scenario.orders;
     showLimits(scenario.limits);
     rebuild();

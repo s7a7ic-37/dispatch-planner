@@ -17,6 +17,14 @@ const jsonFile = (data, name = "scenario.json") => ({ name, mimeType: "applicati
 const fileInput = page => page.getByLabel("Open scenario file", { exact: true });
 const capacity = page => page.getByRole("group", { name: "Van 01", exact: true }).getByLabel("Capacity (parcels)");
 
+async function downloadScenario(page) {
+  const started = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download scenario", exact: true }).click();
+  const download = await started;
+  expect(download.suggestedFilename()).toBe("dispatch-scenario.json");
+  return { name: download.suggestedFilename(), mimeType: "application/json", buffer: await readFile(await download.path()) };
+}
+
 test("imported scenarios stay local, preserve applied output and round-trip exactly", async ({ page, browser }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText: () => new Promise((_, reject) => {
@@ -64,19 +72,15 @@ test("imported scenarios stay local, preserve applied output and round-trip exac
   await expect(page.getByText("Build the schedule to apply your changes.")).toBeVisible();
   await expect(page.locator("#schedule")).toHaveText(schedule, { useInnerText: true });
   await expect(page.locator("#unassigned-list")).toHaveText(reasons, { useInnerText: true });
-  const started = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download scenario", exact: true }).click();
-  const download = await started;
-  expect(download.suggestedFilename()).toBe("dispatch-scenario.json");
-  const exported = await readFile(await download.path());
-  expect(JSON.parse(exported)).toEqual(scenario);
+  const exported = await downloadScenario(page);
+  expect(JSON.parse(exported.buffer)).toEqual(scenario);
   expect(postNavigation).toEqual([]);
 
   const context = await browser.newContext({ viewport, isMobile: viewport.width === 320, hasTouch: viewport.width === 320 });
   try {
     const opened = await context.newPage();
     await opened.goto(new URL("/?ref=local&plan=1.22.715.19.530#sample", original).href);
-    await fileInput(opened).setInputFiles({ name: download.suggestedFilename(), mimeType: "application/json", buffer: exported });
+    await fileInput(opened).setInputFiles(exported);
     await expect(opened.locator("#schedule")).toHaveText(schedule, { useInnerText: true });
     await expect(opened.locator("#unassigned-list")).toHaveText(reasons, { useInnerText: true });
     await expect(opened).toHaveURL(original);
@@ -85,6 +89,52 @@ test("imported scenarios stay local, preserve applied output and round-trip exac
     await expect(opened.getByText("6 of 8 scheduled", { exact: true })).toBeVisible();
     await expect(opened.getByRole("button", { name: "Copy plan link", exact: true })).toBeVisible();
   } finally { await context.close(); }
+});
+
+test("a valid file asks before replacing unapplied fleet changes", async ({ page }) => {
+  await page.goto("/");
+  const dialogs = [];
+  let accept = false;
+  page.on("dialog", async dialog => {
+    dialogs.push(dialog.type());
+    await (accept ? dialog.accept() : dialog.dismiss());
+  });
+  await capacity(page).fill("37");
+  await capacity(page).fill("36");
+  await expect(page.locator("#draft")).toHaveText("");
+  await fileInput(page).setInputFiles(jsonFile(scenario));
+  await expect(page.getByText("1 of 3 scheduled", { exact: true })).toBeVisible();
+  expect(dialogs).toEqual([]);
+  const schedule = await page.locator("#schedule").innerText();
+  const reasons = await page.locator("#unassigned-list").innerText();
+  const exported = await downloadScenario(page);
+  const shift = page.getByRole("group", { name: "Van 01", exact: true }).getByLabel("Shift ends");
+  await capacity(page).fill("27");
+  await shift.fill("11:45");
+  await fileInput(page).setInputFiles(jsonFile({ ...scenario, orders: [...scenario.orders, null] }));
+  await expect(page.getByText("Check the fields and unique ID of order 4.", { exact: true })).toBeVisible();
+  expect(dialogs).toEqual([]);
+
+  const replacement = {
+    ...scenario,
+    fleet: [{ ...scenario.fleet[0], capacity: 10 }, scenario.fleet[1]],
+    orders: [{ ...scenario.orders[0], parcels: 10 }],
+  };
+  await fileInput(page).setInputFiles(jsonFile(replacement));
+  await expect(page.getByText("Kept the current scenario.", { exact: true })).toBeVisible();
+  expect(dialogs).toEqual(["confirm"]);
+  await expect(capacity(page)).toHaveValue("27");
+  await expect(shift).toHaveValue("11:45");
+  await expect(page.locator("#schedule")).toHaveText(schedule, { useInnerText: true });
+  await expect(page.locator("#unassigned-list")).toHaveText(reasons, { useInnerText: true });
+  expect((await downloadScenario(page)).buffer.equals(exported.buffer)).toBe(true);
+
+  accept = true;
+  await fileInput(page).setInputFiles(jsonFile(replacement));
+  await expect(page.getByText("1 of 1 scheduled", { exact: true })).toBeVisible();
+  expect(dialogs).toEqual(["confirm", "confirm"]);
+  await expect(capacity(page)).toHaveValue("10");
+  expect(JSON.parse((await downloadScenario(page)).buffer)).toEqual(replacement);
 });
 
 test("a delayed file cannot override a newer file, fleet edit or reset", async ({ page }) => {
